@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suno Audio Downloader</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0b1020;color:#edf2ff;display:grid;place-items:center;padding:24px}
+main{width:min(720px,100%);background:#131b31;border:1px solid #293552;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0006}
+h1{font-size:clamp(25px,5vw,36px);margin:0 0 8px}.sub{color:#aab7d2;margin:0 0 26px;line-height:1.5}
+label{display:block;font-weight:650;margin:0 0 9px}input{width:100%;padding:15px 16px;border-radius:12px;border:1px solid #3a496b;background:#0c1428;color:#fff;font-size:15px;outline:none}input:focus{border-color:#8ba7ff}
+button,.download{border:0;border-radius:12px;background:#7895ff;color:#081127;font-weight:750;padding:14px 18px;font-size:15px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+button{width:100%;margin-top:14px}button:disabled{opacity:.55;cursor:wait}
+.status{margin-top:18px;color:#b8c5df;min-height:22px}.card{display:none;margin-top:22px;border-top:1px solid #2b3856;padding-top:22px}
+.song{display:flex;gap:16px;align-items:center}.cover{width:104px;height:104px;object-fit:cover;border-radius:13px;background:#26324c}
+.title{font-size:19px;font-weight:750;margin-bottom:6px}.muted{color:#aab7d2;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.actions a{flex:1}
+.notice{margin-top:16px;padding:13px 14px;background:#302819;border:1px solid #70572d;border-radius:12px;color:#f2d9a7;font-size:13px;line-height:1.5}
+.error{color:#ffaaaa}.small{font-size:12px;color:#8492ae;margin-top:22px;line-height:1.5}
+@media(max-width:520px){main{padding:21px}.song{align-items:flex-start}.cover{width:82px;height:82px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>♫ Suno Audio Downloader</h1>
+  <p class="sub">Paste a Suno song link. This local utility calls MasterAudio's API through a small Node.js proxy to avoid browser CORS restrictions.</p>
+  <form id="form">
+    <label for="songUrl">Suno song URL</label>
+    <input id="songUrl" type="url" required placeholder="https://suno.com/song/..." autocomplete="url">
+    <button id="submit" type="submit">↧ Retrieve song</button>
+  </form>
+  <div id="status" class="status" role="status"></div>
+  <section id="card" class="card">
+    <div class="song">
+      <img id="cover" class="cover" alt="Song cover">
+      <div>
+        <div id="title" class="title"></div>
+        <div id="artist" class="muted"></div>
+        <div id="songId" class="muted"></div>
+      </div>
+    </div>
+    <div id="actions" class="actions"></div>
+    <div id="warning"></div>
+  </section>
+  <p class="small">Only use this with songs you own or are authorized to download. This utility does not bypass Suno access controls or remove encryption. Audio marked encrypted may download but may not play until a documented, authorized decryption method is available.</p>
+</main>
+<script>
+const form = document.getElementById("form");
+const input = document.getElementById("songUrl");
+const submit = document.getElementById("submit");
+const statusEl = document.getElementById("status");
+const card = document.getElementById("card");
+const actions = document.getElementById("actions");
+const warning = document.getElementById("warning");
+
+function validLink(value) {
+  try {
+    const u = new URL(value);
+    return (u.hostname === "suno.com" || u.hostname === "www.suno.com") &&
+      u.protocol === "https:" && /^\/song\/[a-zA-Z0-9-]+\/?$/.test(u.pathname);
+  } catch { return false; }
+}
+function addLink(href, text, filename) {
+  const a = document.createElement("a");
+  a.className = "download";
+  a.href = href;
+  a.textContent = text;
+  if (filename) a.download = filename;
+  actions.appendChild(a);
+}
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const songUrl = input.value.trim();
+  card.style.display = "none";
+  actions.replaceChildren();
+  warning.replaceChildren();
+  if (!validLink(songUrl)) {
+    statusEl.textContent = "Please enter a valid Suno song URL.";
+    statusEl.className = "status error";
+    return;
+  }
+  submit.disabled = true;
+  submit.textContent = "Retrieving…";
+  statusEl.className = "status";
+  statusEl.textContent = "Calling MasterAudio API…";
+  try {
+    const response = await fetch(`/api/suno?url=${encodeURIComponent(songUrl)}`);
+    const contentType = response.headers.get("content-type") || "";
+    if (!response.ok) {
+      let detail = `Request failed (HTTP ${response.status}).`;
+      try { const e = await response.json(); detail = e.error || detail; } catch {}
+      throw new Error(detail);
+    }
+    if (!contentType.includes("application/json")) {
+      const blob = await response.blob();
+      const temp = URL.createObjectURL(blob);
+      addLink(temp, "Download audio file", "suno-audio.m4a");
+      statusEl.textContent = "MasterAudio returned a file directly.";
+      card.style.display = "block";
+      document.getElementById("title").textContent = "Suno audio";
+      return;
+    }
+    const data = await response.json();
+    if (data.error) throw new Error(data.error);
+    if (!data.audioUrl) throw new Error("The API response did not contain an audioUrl. Check the raw response from MasterAudio.");
+    const title = data.title || "Suno audio";
+    const filename = title.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "suno-audio";
+    document.getElementById("title").textContent = title;
+    document.getElementById("artist").textContent = data.artist && data.artist !== "Unknown Artist" ? data.artist : "Artist not provided";
+    document.getElementById("songId").textContent = `Song ID: ${data.id || "not provided"}`;
+    const cover = document.getElementById("cover");
+    if (data.imageUrl) { cover.src = data.imageUrl; cover.style.display = "block"; }
+    else { cover.removeAttribute("src"); cover.style.display = "none"; }
+    const downloadUrl = `/api/download?url=${encodeURIComponent(data.audioUrl)}&filename=${encodeURIComponent(filename)}`;
+    addLink(downloadUrl, "↓ Download M4A", `${filename}.m4a`);
+    const open = document.createElement("a");
+    open.className = "download";
+    open.href = data.audioUrl;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.textContent = "Open audio URL";
+    actions.appendChild(open);
+    if (data.encrypted === true) {
+      const note = document.createElement("div");
+      note.className = "notice";
+      note.textContent = "MasterAudio reports encrypted=true. The M4A download may contain encrypted audio and may not play in standard players. This utility preserves the returned file; it does not attempt to reverse or bypass encryption.";
+      warning.appendChild(note);
+    } else {
+      const note = document.createElement("div");
+      note.className = "notice";
+      note.textContent = "The API did not mark this audio as encrypted. If playback fails, the source may still require additional authorization or a supported player.";
+      warning.appendChild(note);
+    }
+    card.style.display = "block";
+    statusEl.textContent = "Song metadata retrieved successfully.";
+  } catch (err) {
+    statusEl.textContent = err.message || "Something went wrong.";
+    statusEl.className = "status error";
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "↧ Retrieve song";
+  }
+});
+</script>
+</body>
+</html>
