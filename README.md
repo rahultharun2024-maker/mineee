@@ -1,35 +1,34 @@
-# Suno Audio Downloader
+# Suno to MP3 API
 
-A small local web utility that:
-- accepts a Suno song URL,
-- calls MasterAudio's `/api/suno` endpoint with `download=true`,
-- displays song metadata and artwork,
-- proxies the returned CloudFront audio URL to a browser download.
+A small Node.js API hosted on Render. It accepts a Suno song URL, requests the source audio through MasterAudio, converts decodable audio to MP3 using FFmpeg, and returns the MP3 bytes directly.
 
-## Requirements
-- Node.js 18 or newer
-- Internet access
+## Endpoint
 
-## Run
-```bash
-npm start
+```http
+GET /api/mp3?url=https%3A%2F%2Fsuno.com%2Fsong%2FYOUR_SONG_ID
 ```
-Then open http://localhost:3000
 
-No npm dependencies are required.
+Successful response:
+
+- `200 OK`
+- `Content-Type: audio/mpeg`
+- `Content-Disposition: attachment; filename="song-title.mp3"`
+- Response body: MP3 audio bytes
+
+Example:
+
+```bash
+curl -L --get \
+  --data-urlencode 'url=https://suno.com/song/YOUR_SONG_ID' \
+  'https://YOUR-RENDER-SERVICE.onrender.com/api/mp3' \
+  --output song.mp3
+```
+
+`GET /` returns API usage information. `GET /health` is a health check.
 
 ## Notes
-- The Node server acts as a same-origin proxy, avoiding browser CORS restrictions for the MasterAudio API and audio download.
-- MasterAudio may change its API, block automated requests, or require additional headers.
-- If `encrypted: true` is returned, this utility downloads the exact audio file provided by the API. It does not decrypt it. The JSON fields alone do not establish the encryption algorithm or a permitted decryption procedure.
-- The download proxy only accepts HTTPS URLs on `*.cloudfront.net` to limit server-side request forgery risk.
-- Use only for songs you own or are authorized to download.
 
-## Deploy free on Render
-
-1. Create a **public** GitHub repository and upload the contents of this folder (so `server.js`, `package.json`, `render.yaml`, and `public/` are at the repository root).
-2. In Render, choose **New → Blueprint** and connect that repository.
-3. Render reads `render.yaml`; review the service and choose **Apply**.
-4. When the deploy finishes, open the `onrender.com` URL shown in the Render dashboard.
-
-The free instance may spin down after inactivity and take a little time to wake up. Availability and free-tier terms are controlled by Render and can change.
+- Use only songs you own or are authorized to download.
+- This service does not bypass access controls or decrypt encrypted audio. If the upstream API marks a source as encrypted or FFmpeg cannot decode it, the API returns a JSON error instead of a fake MP3.
+- Maximum source and output size: 100 MB.
+- MP3 conversion uses the bundled `ffmpeg-static` binary.

@@ -1,8 +1,15 @@
 {
-  "name": "suno-audio-downloader",
-  "version": "1.0.0",
+  "name": "suno-to-mp3-api",
+  "version": "2.0.0",
   "private": true,
-  "description": "Local Suno audio downloader using the MasterAudio API",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
+  "description": "API that accepts a Suno song URL and returns converted MP3 audio",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }
