@@ -1,0 +1,8 @@
+{
+  "name": "suno-audio-downloader",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Suno audio downloader using the MasterAudio API",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
